@@ -59,6 +59,53 @@ async function runRollupMatching(
   return { matches: matchCount, total_checked: updates.length };
 }
 
+// Refresh custom rollups that have no matches (called on user switch/login)
+rollups.post('/refresh-empty', async (c) => {
+  const currentUser = c.get('currentUser');
+
+  // Get all custom rollups for the current user that have no matches
+  const result = await c.env.DB.prepare(
+    `SELECT r.*
+     FROM rollups r
+     LEFT JOIN rollup_matches rm ON r.id = rm.rollup_id
+     WHERE r.owner_id = ?
+       AND r.rollup_type = 'custom'
+       AND r.criteria_prompt IS NOT NULL
+     GROUP BY r.id
+     HAVING COUNT(rm.id) = 0`
+  )
+    .bind(currentUser.id)
+    .all();
+
+  const emptyRollups = result.results as unknown as Rollup[];
+
+  if (emptyRollups.length === 0) {
+    return c.json({ refreshed: [], total: 0 });
+  }
+
+  // Refresh each empty rollup
+  const refreshed: Array<{ rollup_id: string; name: string; matches: number; total_checked: number }> = [];
+
+  for (const rollup of emptyRollups) {
+    if (!rollup.criteria_prompt) continue;
+
+    const matchResult = await runRollupMatching(
+      c.env.DB,
+      c.env.ANTHROPIC_API_KEY,
+      rollup.id,
+      rollup.criteria_prompt
+    );
+
+    refreshed.push({
+      rollup_id: rollup.id,
+      name: rollup.name,
+      ...matchResult,
+    });
+  }
+
+  return c.json({ refreshed, total: refreshed.length });
+});
+
 // List current user's rollups
 rollups.get('/', async (c) => {
   const currentUser = c.get('currentUser');

@@ -1,8 +1,12 @@
 import { Outlet } from 'react-router-dom';
 import { Header } from './Header';
 import { Sidebar } from './Sidebar';
+import { useAutoRefreshEmptyRollups } from '../../api/hooks';
 
 export function AppShell() {
+  // Automatically refresh rollups with no matches on initial load
+  useAutoRefreshEmptyRollups();
+
   return (
     <div className="h-screen flex flex-col">
       <Header />

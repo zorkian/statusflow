@@ -1,3 +1,4 @@
+import { useEffect, useRef } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { apiClient } from './client';
 import type { Person, Project, Update, Rollup, RAGStatus, RollupType } from './types';
@@ -23,9 +24,22 @@ export function useSwitchUser() {
   return useMutation({
     mutationFn: (userId: string) =>
       apiClient<{ user: Person }>(`/auth/switch/${userId}`, { method: 'POST' }),
-    onSuccess: () => {
+    onSuccess: async () => {
       // Invalidate all queries when user switches
       queryClient.invalidateQueries();
+      // Automatically refresh empty rollups for the new user
+      try {
+        const result = await apiClient<{
+          refreshed: Array<{ rollup_id: string; name: string; matches: number; total_checked: number }>;
+          total: number;
+        }>('/rollups/refresh-empty', { method: 'POST' });
+        // Invalidate rollup updates for each refreshed rollup
+        for (const refreshed of result.refreshed) {
+          queryClient.invalidateQueries({ queryKey: ['rollups', refreshed.rollup_id, 'updates'] });
+        }
+      } catch {
+        // Silently fail - this is a background optimization
+      }
     },
   });
 }
@@ -209,6 +223,39 @@ export function useRefreshRollup() {
       queryClient.invalidateQueries({ queryKey: ['rollups', id, 'updates'] });
     },
   });
+}
+
+export function useRefreshEmptyRollups() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      apiClient<{
+        refreshed: Array<{ rollup_id: string; name: string; matches: number; total_checked: number }>;
+        total: number;
+      }>('/rollups/refresh-empty', { method: 'POST' }),
+    onSuccess: (data) => {
+      // Invalidate rollup updates for each refreshed rollup
+      for (const result of data.refreshed) {
+        queryClient.invalidateQueries({ queryKey: ['rollups', result.rollup_id, 'updates'] });
+      }
+    },
+  });
+}
+
+// Hook to automatically refresh empty rollups on initial app load
+export function useAutoRefreshEmptyRollups() {
+  const { data: userData } = useCurrentUser();
+  const refreshEmptyRollups = useRefreshEmptyRollups();
+  const lastUserId = useRef<string | null>(null);
+
+  useEffect(() => {
+    const userId = userData?.user?.id;
+    // Only trigger when we have a user and it's the first load (not a switch, which is handled by useSwitchUser)
+    if (userId && lastUserId.current === null) {
+      lastUserId.current = userId;
+      refreshEmptyRollups.mutate();
+    }
+  }, [userData?.user?.id, refreshEmptyRollups]);
 }
 
 // ============ AI Hooks ============
