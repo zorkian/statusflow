@@ -1,0 +1,15 @@
+name = "statusflow"
+main = "src/index.ts"
+compatibility_date = "2024-12-01"
+compatibility_flags = ["nodejs_compat"]
+
+[assets]
+directory = "./dist/client"
+binding = "ASSETS"
+not_found_handling = "single-page-application"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "statusflow-db"
+database_id = "local"
+migrations_dir = "migrations"
