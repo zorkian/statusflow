@@ -4,3 +4,9 @@ dist/
 .dev.vars
 *.local
 wrangler.toml
+
+# Gas Town (added by gt)
+.runtime/
+.claude/
+.beads/
+.logs/
